@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Runart",
+    "slug": "runart",
+    "scheme": "runart",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.runart.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Runart uses your location to center the route around you."
+      }
+    },
+    "android": {
+      "package": "com.runart.app",
+      "permissions": ["ACCESS_FINE_LOCATION"]
+    },
+    "plugins": ["expo-location"]
+  }
+}
