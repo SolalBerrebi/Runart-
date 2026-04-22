@@ -40,16 +40,32 @@ runart/
 
 ## Quick start
 
+No Mapbox account? The server defaults to the **OSRM public demo** — zero
+signup — so you can run it as-is.
+
 ```bash
 # Server
-cd server && npm install && cp .env.example .env
-# Fill MAPBOX_TOKEN
-npm run dev
+cd server && npm install
+npm run dev                 # API on :3000
+# or test the pipeline without the mobile app:
+npm run cli -- --shape heart --lat 48.8566 --lng 2.3522 --km 6 --mode running
+# → writes out.geojson (paste on geojson.io) and out.gpx (gpx.studio / Strava)
 
 # Mobile (in another shell)
 cd mobile && npm install
 npx expo start
 ```
+
+To switch to Mapbox (better quality, Map Matching proper), copy
+`.env.example` → `.env` and set `MAPBOX_TOKEN`.
+
+## Testing without a local machine
+
+- **GitHub Codespaces** (60 h/month free) — full VS Code + terminal in the
+  browser from this repo. Run `npm run cli` directly.
+- **geojson.io** — paste `out.geojson` to visualise the ideal vs routed trace.
+- **gpx.studio** — preview the GPX before importing into Strava / Garmin.
+- **Expo Snack** — quick RN tweaks without a local Expo install.
 
 ## Core pipeline
 

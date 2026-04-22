@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { generateWithRetries } from '../engine/index.js';
-import { mapboxProvider } from '../providers/mapbox.js';
+import { pickProvider } from '../providers/index.js';
 
 const Body = z.object({
   shape: z.string().min(1),
@@ -15,7 +15,7 @@ export async function generateRoute(req: FastifyRequest, reply: FastifyReply) {
   if (!parsed.success) {
     return reply.status(400).send({ error: parsed.error.flatten() });
   }
-  const provider = mapboxProvider(process.env.MAPBOX_TOKEN ?? '');
+  const provider = pickProvider();
   const result = await generateWithRetries(parsed.data, provider);
   return reply.send(result);
 }
