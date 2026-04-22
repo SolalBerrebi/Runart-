@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 // Discrete distance picker — keeps the first pass zero-dependency.
 // Swap for a real slider (@react-native-community/slider) when needed.
-const OPTIONS = [3, 5, 8, 10, 15, 20];
+const OPTIONS = [3, 5, 8, 10, 15, 20, 30, 50];
 
 export function DistanceSlider({
   value,

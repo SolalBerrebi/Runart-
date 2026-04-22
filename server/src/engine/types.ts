@@ -2,10 +2,22 @@ export type LngLat = [number, number];
 
 export type TravelMode = 'running' | 'cycling' | 'walking';
 
-export interface GenerateParams {
-  shape: string;
+export type ShapeInput =
+  | { type: 'preset'; name: string }
+  | { type: 'text'; text: string };
+
+export interface Zone {
   center: { lat: number; lng: number };
-  targetKm: number;
+  radiusKm: number;
+}
+
+export interface GenerateParams {
+  shape: ShapeInput;
+  zone: Zone;
+  // Target total route length. Optional for text, where the natural size is
+  // driven by `letterHeightKm` instead.
+  targetKm?: number;
+  letterHeightKm?: number;
   mode: TravelMode;
   rotationDeg?: number;
   seed?: number;
@@ -17,6 +29,8 @@ export interface GenerateResult {
   distanceKm: number;
   score: number;
   gpx: string;
+  // Path kind: closed loop (preset) or open stroke (text word).
+  closed: boolean;
 }
 
 export interface RoutingProvider {

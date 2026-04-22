@@ -31,6 +31,7 @@
     flex: 1; padding: 12px; font-size: 15px; font-weight: 700;
     background: #ff5a5f; color: #fff; border: 0; border-radius: 8px;
   }
+  button.ghost { background: #eee; color: #111; }
   button:disabled { opacity: .5; }
   #status { font-size: 12px; color: #555; min-height: 1em; }
   #map { flex: 1; min-height: 300px; }
@@ -40,6 +41,7 @@
   }
   .stats b { font-variant-numeric: tabular-nums; }
   .hidden { display: none; }
+  .hint { font-size: 11px; color: #888; grid-column: 1 / -1; }
   @media (prefers-color-scheme: dark) {
     body, form { background: #181818; }
     form { border-color: #333; }
@@ -52,32 +54,52 @@
 <body>
   <header>
     <h1>Runart preview</h1>
-    <p>Ideal shape (dashed) vs road-routed polyline (solid red)</p>
+    <p>Pick a zone on the map, then generate. Ideal shape (dashed) vs road-routed polyline (solid red).</p>
   </header>
 
   <form id="f">
-    <label>Shape
-      <select name="shape">
-        <option value="heart">Heart</option>
-        <option value="star">Star</option>
-        <option value="david_star">Star of David</option>
+    <label>Mode
+      <select name="kind">
+        <option value="preset">Preset shape</option>
+        <option value="text">Custom word(s)</option>
       </select>
     </label>
-    <label>Mode
+    <label>Travel mode
       <select name="mode">
         <option value="running">Run</option>
         <option value="cycling">Bike</option>
         <option value="walking">Walk</option>
       </select>
     </label>
-    <label>Distance (km)
-      <input name="km" type="number" min="2" max="30" step="0.5" value="6" />
+
+    <label data-when="preset">Shape
+      <select name="shape">
+        <option value="heart">Heart</option>
+        <option value="star">Star</option>
+        <option value="david_star">Star of David</option>
+      </select>
     </label>
-    <label>Centre
-      <input name="center" placeholder="lat,lng" value="48.8566,2.3522" />
+    <label data-when="preset">Target distance (km)
+      <input name="km" type="number" min="1" max="200" step="0.5" value="6" />
     </label>
+
+    <label data-when="text">Word(s)
+      <input name="text" type="text" placeholder="HELLO" maxlength="40" />
+    </label>
+    <label data-when="text">Letter height (km)
+      <input name="letterKm" type="number" min="0.2" max="10" step="0.1" value="0.8" />
+    </label>
+
+    <label>Zone radius (km)
+      <input name="radius" type="number" min="0.2" max="20" step="0.1" value="2" />
+    </label>
+    <label>Zone centre
+      <input name="center" placeholder="lat,lng" value="48.8566,2.3522" readonly />
+    </label>
+    <div class="hint">Tip: click the map to move the zone centre, or use your GPS.</div>
+
     <div class="row">
-      <button type="button" id="locate">Use my location</button>
+      <button type="button" class="ghost" id="locate">Use my location</button>
       <button type="submit" id="go">Generate</button>
     </div>
     <div id="status"></div>
@@ -100,16 +122,61 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 
 let idealLayer = null;
 let routedLayer = null;
+let zoneCenter = { lat: 48.8566, lng: 2.3522 };
+let zoneRadiusKm = 2;
+let centerMarker = L.marker([zoneCenter.lat, zoneCenter.lng], { draggable: true }).addTo(map);
+let zoneCircle = L.circle([zoneCenter.lat, zoneCenter.lng], {
+  radius: zoneRadiusKm * 1000,
+  color: '#ff5a5f',
+  fillColor: '#ff5a5f',
+  fillOpacity: 0.08,
+  weight: 1,
+}).addTo(map);
 
 const $ = (id) => document.getElementById(id);
 const status = (msg) => { $('status').textContent = msg; };
+
+function updateCenterInput() {
+  $('f').center.value = `${zoneCenter.lat.toFixed(5)},${zoneCenter.lng.toFixed(5)}`;
+}
+function setCenter(lat, lng) {
+  zoneCenter = { lat, lng };
+  centerMarker.setLatLng([lat, lng]);
+  zoneCircle.setLatLng([lat, lng]);
+  updateCenterInput();
+}
+function setRadius(km) {
+  zoneRadiusKm = km;
+  zoneCircle.setRadius(km * 1000);
+}
+
+centerMarker.on('dragend', () => {
+  const p = centerMarker.getLatLng();
+  setCenter(p.lat, p.lng);
+});
+map.on('click', (e) => setCenter(e.latlng.lat, e.latlng.lng));
+$('f').radius.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (Number.isFinite(v) && v > 0) setRadius(v);
+});
+
+updateCenterInput();
+
+function refreshModeVisibility() {
+  const kind = $('f').kind.value;
+  document.querySelectorAll('[data-when]').forEach((el) => {
+    el.style.display = el.dataset.when === kind ? '' : 'none';
+  });
+}
+$('f').kind.addEventListener('change', refreshModeVisibility);
+refreshModeVisibility();
 
 $('locate').addEventListener('click', () => {
   if (!navigator.geolocation) return status('No geolocation available');
   status('Locating…');
   navigator.geolocation.getCurrentPosition(
     (p) => {
-      $('f').center.value = `${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}`;
+      setCenter(p.coords.latitude, p.coords.longitude);
       map.setView([p.coords.latitude, p.coords.longitude], 14);
       status('');
     },
@@ -121,15 +188,21 @@ $('locate').addEventListener('click', () => {
 $('f').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const form = new FormData($('f'));
-  const [lat, lng] = String(form.get('center')).split(',').map(Number);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return status('Invalid centre');
+  const kind = form.get('kind');
 
   const body = {
-    shape: form.get('shape'),
-    center: { lat, lng },
-    targetKm: Number(form.get('km')),
+    zone: { center: zoneCenter, radiusKm: Number(form.get('radius')) || 2 },
     mode: form.get('mode'),
   };
+  if (kind === 'preset') {
+    body.shape = { type: 'preset', name: form.get('shape') };
+    body.targetKm = Number(form.get('km'));
+  } else {
+    const text = String(form.get('text') || '').trim();
+    if (!text) return status('Type a word first.');
+    body.shape = { type: 'text', text };
+    body.letterHeightKm = Number(form.get('letterKm'));
+  }
 
   $('go').disabled = true;
   status('Generating…');
@@ -154,7 +227,7 @@ function render(r) {
   if (idealLayer) map.removeLayer(idealLayer);
   if (routedLayer) map.removeLayer(routedLayer);
 
-  const toLatLng = (c) => [c[1], c[0]]; // GeoJSON [lng,lat] → Leaflet [lat,lng]
+  const toLatLng = (c) => [c[1], c[0]];
   idealLayer = L.polyline(r.ideal.map(toLatLng), {
     color: '#888', weight: 2, dashArray: '4,5', opacity: 0.9,
   }).addTo(map);

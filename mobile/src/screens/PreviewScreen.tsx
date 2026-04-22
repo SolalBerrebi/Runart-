@@ -11,6 +11,9 @@ export function PreviewScreen({ route }: NativeStackScreenProps<RootStackParamLi
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const label =
+    params.shape.type === 'text' ? `“${params.shape.text}”` : params.shape.name;
+
   async function run() {
     setResult(null);
     setError(null);
@@ -40,7 +43,7 @@ export function PreviewScreen({ route }: NativeStackScreenProps<RootStackParamLi
     return (
       <View style={styles.center}>
         <ActivityIndicator />
-        <Text style={{ marginTop: 12 }}>Drawing {params.shape}…</Text>
+        <Text style={{ marginTop: 12 }}>Drawing {label}…</Text>
       </View>
     );
   }
@@ -48,11 +51,12 @@ export function PreviewScreen({ route }: NativeStackScreenProps<RootStackParamLi
   return (
     <View style={styles.root}>
       <View style={styles.map}>
-        <MapPreview ideal={result.ideal} routed={result.routed} center={params.center} />
+        <MapPreview ideal={result.ideal} routed={result.routed} center={params.zone.center} />
       </View>
       <View style={styles.stats}>
         <Stat label="Distance" value={`${result.distanceKm.toFixed(1)} km`} />
         <Stat label="Match score" value={`${Math.round(result.score * 100)}%`} />
+        <Stat label="Path" value={result.closed ? 'Loop' : 'One-way'} />
       </View>
       <View style={styles.actions}>
         <Pressable style={[styles.cta, styles.secondary]} onPress={run}>

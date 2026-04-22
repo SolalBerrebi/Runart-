@@ -8,6 +8,9 @@ export async function generateRoute(params: GenerateParams): Promise<GenerateRes
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(params),
   });
-  if (!res.ok) throw new Error(`Generate failed: ${res.status}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Generate failed: ${res.status} ${text}`);
+  }
   return res.json();
 }

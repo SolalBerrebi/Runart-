@@ -1,14 +1,25 @@
 import { PRESETS } from './shapes/index.js';
+import { textToPolyline } from './shapes/strokeFont.js';
+import type { ShapeInput } from './types.js';
 
-export function loadShape(name: string): [number, number][] {
-  // Preset lookup for MVP. Text/SVG handlers (opentype, svg-path-parser)
-  // plug in here later without changing the pipeline.
-  const preset = PRESETS[name];
-  if (!preset) throw new Error(`Unknown shape: ${name}`);
-  return preset.map(([x, y]) => [x, y]);
+export interface LoadedShape {
+  unit: [number, number][];
+  closed: boolean;
 }
 
-// Polygon perimeter in the shape's unit space.
+export function loadShape(input: ShapeInput): LoadedShape {
+  if (input.type === 'preset') {
+    const preset = PRESETS[input.name];
+    if (!preset) throw new Error(`Unknown preset: ${input.name}`);
+    return { unit: preset.map(([x, y]) => [x, y]), closed: true };
+  }
+  if (input.type === 'text') {
+    return { unit: textToPolyline(input.text), closed: false };
+  }
+  throw new Error(`Unsupported shape type`);
+}
+
+// Polyline length in the shape's unit space (open path; no wrap-around).
 export function perimeter(poly: [number, number][]): number {
   let sum = 0;
   for (let i = 1; i < poly.length; i++) {
