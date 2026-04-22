@@ -1,20 +1,18 @@
 import 'dotenv/config';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import Fastify from 'fastify';
-import fastifyStatic from '@fastify/static';
 import { generateRoute } from './routes/generate.js';
 
 const app = Fastify({ logger: true });
 
-// public/ is next to src/ (and next to dist/ in prod) — resolve relative
-// to this file so it works in both tsx and compiled modes.
+// public/ sits next to src/ (and next to dist/ in prod). Read once at
+// boot — the file is tiny and this avoids a static-file plugin dep.
 const here = dirname(fileURLToPath(import.meta.url));
-await app.register(fastifyStatic, {
-  root: resolve(here, '..', 'public'),
-  prefix: '/',
-});
+const indexHtml = readFileSync(resolve(here, '..', 'public', 'index.html'), 'utf8');
 
+app.get('/', async (_req, reply) => reply.type('text/html').send(indexHtml));
 app.get('/health', async () => ({ ok: true }));
 app.post('/generate', generateRoute);
 
