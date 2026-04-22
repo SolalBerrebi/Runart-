@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { writeFileSync } from 'node:fs';
-import { generateWithRetries } from './engine/index.js';
+import { generateWithRescaling } from './engine/index.js';
 import { pickProvider } from './providers/index.js';
 import type { GenerateParams } from './engine/types.js';
 
@@ -28,7 +28,7 @@ async function main() {
     mode: arg('mode', 'running') as GenerateParams['mode'],
   };
   const provider = pickProvider();
-  const result = await generateWithRetries(params, provider);
+  const result = await generateWithRescaling(params, provider);
 
   const fc = {
     type: 'FeatureCollection',

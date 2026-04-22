@@ -38,3 +38,28 @@ export async function generateWithRetries(
   );
   return results.reduce((best, r) => (r.score > best.score ? r : best));
 }
+
+// Routed distance is always longer than the ideal perimeter because roads
+// impose detours. We scale the *input* shape down by the observed ratio and
+// re-run until the real distance is within 10% of the user's target.
+// Capped at 2 extra iterations to keep latency and provider quota sane.
+export async function generateWithRescaling(
+  params: GenerateParams,
+  provider: RoutingProvider,
+): Promise<GenerateResult> {
+  const userTargetKm = params.targetKm;
+  let scaleKm = params.targetKm;
+  let result = await generateWithRetries({ ...params, targetKm: scaleKm }, provider);
+
+  for (let iter = 0; iter < 2; iter++) {
+    const ratio = result.distanceKm / userTargetKm;
+    if (Math.abs(ratio - 1) < 0.1) break;
+    scaleKm = scaleKm / ratio;
+    result = await generateWithRetries({ ...params, targetKm: scaleKm }, provider);
+  }
+
+  // Re-score against the user's true target so the length penalty reflects
+  // what the user actually sees, not the internal scaled value.
+  const { score } = scoreMatch(result.ideal, result.routed, userTargetKm);
+  return { ...result, score };
+}

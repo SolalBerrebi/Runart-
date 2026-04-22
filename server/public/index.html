@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Runart preview</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 12px 14px; background: #111; color: #fff; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .3px; }
+  header p { margin: 2px 0 0; font-size: 12px; opacity: .75; }
+  form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px;
+    background: #f4f4f4;
+    border-bottom: 1px solid #ddd;
+  }
+  label { font-size: 12px; color: #555; display: flex; flex-direction: column; gap: 2px; }
+  select, input {
+    font-size: 16px; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px;
+    background: #fff;
+  }
+  .row { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+  button {
+    flex: 1; padding: 12px; font-size: 15px; font-weight: 700;
+    background: #ff5a5f; color: #fff; border: 0; border-radius: 8px;
+  }
+  button:disabled { opacity: .5; }
+  #status { font-size: 12px; color: #555; min-height: 1em; }
+  #map { flex: 1; min-height: 300px; }
+  .stats {
+    display: flex; gap: 14px; padding: 8px 14px;
+    background: #fafafa; border-top: 1px solid #eee; font-size: 13px;
+  }
+  .stats b { font-variant-numeric: tabular-nums; }
+  .hidden { display: none; }
+  @media (prefers-color-scheme: dark) {
+    body, form { background: #181818; }
+    form { border-color: #333; }
+    select, input { background: #222; color: #eee; border-color: #444; }
+    label { color: #aaa; }
+    .stats { background: #111; border-color: #333; color: #ddd; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Runart preview</h1>
+    <p>Ideal shape (dashed) vs road-routed polyline (solid red)</p>
+  </header>
+
+  <form id="f">
+    <label>Shape
+      <select name="shape">
+        <option value="heart">Heart</option>
+        <option value="star">Star</option>
+        <option value="david_star">Star of David</option>
+      </select>
+    </label>
+    <label>Mode
+      <select name="mode">
+        <option value="running">Run</option>
+        <option value="cycling">Bike</option>
+        <option value="walking">Walk</option>
+      </select>
+    </label>
+    <label>Distance (km)
+      <input name="km" type="number" min="2" max="30" step="0.5" value="6" />
+    </label>
+    <label>Centre
+      <input name="center" placeholder="lat,lng" value="48.8566,2.3522" />
+    </label>
+    <div class="row">
+      <button type="button" id="locate">Use my location</button>
+      <button type="submit" id="go">Generate</button>
+    </div>
+    <div id="status"></div>
+  </form>
+
+  <div id="map"></div>
+  <div class="stats hidden" id="stats">
+    <div>Distance: <b id="s-km">–</b> km</div>
+    <div>Score: <b id="s-score">–</b></div>
+    <div><a id="gpx" download="runart.gpx">⬇︎ GPX</a></div>
+  </div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map('map').setView([48.8566, 2.3522], 13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '© OpenStreetMap',
+}).addTo(map);
+
+let idealLayer = null;
+let routedLayer = null;
+
+const $ = (id) => document.getElementById(id);
+const status = (msg) => { $('status').textContent = msg; };
+
+$('locate').addEventListener('click', () => {
+  if (!navigator.geolocation) return status('No geolocation available');
+  status('Locating…');
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      $('f').center.value = `${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}`;
+      map.setView([p.coords.latitude, p.coords.longitude], 14);
+      status('');
+    },
+    (err) => status('Location error: ' + err.message),
+    { enableHighAccuracy: false, timeout: 8000 },
+  );
+});
+
+$('f').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const form = new FormData($('f'));
+  const [lat, lng] = String(form.get('center')).split(',').map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return status('Invalid centre');
+
+  const body = {
+    shape: form.get('shape'),
+    center: { lat, lng },
+    targetKm: Number(form.get('km')),
+    mode: form.get('mode'),
+  };
+
+  $('go').disabled = true;
+  status('Generating…');
+  try {
+    const res = await fetch('/generate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const r = await res.json();
+    render(r);
+    status('');
+  } catch (e) {
+    status('Error: ' + e.message);
+  } finally {
+    $('go').disabled = false;
+  }
+});
+
+function render(r) {
+  if (idealLayer) map.removeLayer(idealLayer);
+  if (routedLayer) map.removeLayer(routedLayer);
+
+  const toLatLng = (c) => [c[1], c[0]]; // GeoJSON [lng,lat] → Leaflet [lat,lng]
+  idealLayer = L.polyline(r.ideal.map(toLatLng), {
+    color: '#888', weight: 2, dashArray: '4,5', opacity: 0.9,
+  }).addTo(map);
+  routedLayer = L.polyline(r.routed.map(toLatLng), {
+    color: '#ff5a5f', weight: 5, opacity: 0.95,
+  }).addTo(map);
+
+  map.fitBounds(routedLayer.getBounds(), { padding: [24, 24] });
+
+  $('stats').classList.remove('hidden');
+  $('s-km').textContent = r.distanceKm.toFixed(2);
+  $('s-score').textContent = Math.round(r.score * 100) + '%';
+  $('gpx').href = 'data:application/gpx+xml;charset=utf-8,' + encodeURIComponent(r.gpx);
+}
+</script>
+</body>
+</html>

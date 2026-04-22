@@ -46,7 +46,7 @@ signup — so you can run it as-is.
 ```bash
 # Server
 cd server && npm install
-npm run dev                 # API on :3000
+npm run dev                 # API on :3000, preview UI at /
 # or test the pipeline without the mobile app:
 npm run cli -- --shape heart --lat 48.8566 --lng 2.3522 --km 6 --mode running
 # → writes out.geojson (paste on geojson.io) and out.gpx (gpx.studio / Strava)
@@ -55,6 +55,10 @@ npm run cli -- --shape heart --lat 48.8566 --lng 2.3522 --km 6 --mode running
 cd mobile && npm install
 npx expo start
 ```
+
+Open `http://localhost:3000/` (or the Codespaces-forwarded URL) in any
+browser — phone included — for a form + live Leaflet map preview with GPX
+download.
 
 To switch to Mapbox (better quality, Map Matching proper), copy
 `.env.example` → `.env` and set `MAPBOX_TOKEN`.
